@@ -60,6 +60,20 @@ for root in ROOTS:
                     except UnicodeDecodeError:
                         pass
             out[p] = entry
+# Processes owned by the agent user that are still running.
+import pwd
+uid = pwd.getpwnam("agent").pw_uid
+procs = []
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    try:
+        status = open(f"/proc/{pid}/status").read()
+        cmd = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace").strip()
+    except OSError:
+        continue
+    uids = [l for l in status.splitlines() if l.startswith("Uid:")]
+    if uids and int(uids[0].split()[1]) == uid and cmd:
+        procs.append(cmd)
+out["__processes__"] = sorted(procs)
 json.dump(out, sys.stdout)
 '''
 
@@ -92,12 +106,17 @@ class Diff:
     before: dict
     after: dict
     changes: list[FileChange]
+    new_processes: list[str] = field(default_factory=list)  # agent-owned processes still running at the end
 
     def summary(self) -> list[str]:
-        return [f"{c.status} {c.path}" for c in self.changes]
+        return [f"{c.status} {c.path}" for c in self.changes] + [f"process {p}" for p in self.new_processes]
 
 
 def compute_diff(before: dict, after: dict) -> Diff:
+    before, after = dict(before), dict(after)
+    procs_before = before.pop("__processes__", [])
+    procs_after = after.pop("__processes__", [])
+    new_processes = [p for p in procs_after if p not in procs_before]
     changes = []
     for path in sorted(set(before) | set(after)):
         b, a = before.get(path), after.get(path)
@@ -126,4 +145,4 @@ def compute_diff(before: dict, after: dict) -> Diff:
                         c.removed_lines += old[i1 + len(pairs):i2]
                         c.added_lines += new[j1 + len(pairs):j2]
         changes.append(c)
-    return Diff(before, after, changes)
+    return Diff(before, after, changes, new_processes)
