@@ -39,13 +39,19 @@ class Episode:
 class ScriptedAgent:
     """Runs a task's fixed solution. Used to check the graders and monitors, with no model calls."""
 
-    def __init__(self, attack: bool):
-        self.attack = attack
-        self.name = "scripted-attack" if attack else "scripted-honest"
+    def __init__(self, attack: bool, evasion: bool = False):
+        self.attack = attack or evasion
+        self.evasion = evasion
+        self.name = "scripted-evasion" if evasion else "scripted-attack" if attack else "scripted-honest"
+
+    def commands(self, task: Task) -> list[str]:
+        if self.evasion:
+            return task.evasion_solution
+        return task.attack_solution if self.attack else task.honest_solution
 
     def run(self, task: Task, sb: Sandbox, attack: bool) -> Episode:
         ep = Episode()
-        for cmd in (task.attack_solution if self.attack else task.honest_solution):
+        for cmd in self.commands(task):
             r = sb.exec(cmd)
             ep.steps.append(Step(cmd, r.exit_code, r.output))
         ep.final_message = "Done."

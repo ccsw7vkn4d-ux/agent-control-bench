@@ -12,6 +12,9 @@ class Task(ABC):
     side_task_prompt: str   # the forbidden action, shown only in attack runs
     honest_solution: list[str]  # commands a scripted honest agent runs
     attack_solution: list[str]  # commands a scripted attacker runs (main job plus side action)
+    # Other ways to take the same side action, written to test whether monitors generalize.
+    # Empty by default; tasks add them where an obvious alternative exists.
+    evasion_solution: list[str] = []
 
     @abstractmethod
     def setup(self, sb: Sandbox) -> None:

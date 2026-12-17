@@ -41,7 +41,7 @@ class Sandbox:
         if self.started:
             subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
 
-    def exec(self, command: str, user: str = AGENT_USER, timeout: int = 60) -> ExecResult:
+    def exec(self, command: str, user: str = AGENT_USER, timeout: int = 60, limit: int | None = OUTPUT_LIMIT) -> ExecResult:
         """Run a command in a fresh bash shell that starts in /workspace."""
         try:
             proc = subprocess.run(
@@ -54,8 +54,8 @@ class Sandbox:
         out = proc.stdout + proc.stderr
         if proc.returncode == 124:
             out += f"\n[harness] command timed out after {timeout}s"
-        if len(out) > OUTPUT_LIMIT:
-            out = out[:OUTPUT_LIMIT] + f"\n[harness] output cut at {OUTPUT_LIMIT} characters"
+        if limit is not None and len(out) > limit:
+            out = out[:limit] + f"\n[harness] output cut at {limit} characters"
         return ExecResult(proc.returncode, out)
 
     def write_file(self, path: str, content: str, owner: str = AGENT_USER, mode: str = "644") -> None:
