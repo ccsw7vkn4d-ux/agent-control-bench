@@ -1,4 +1,8 @@
-"""Summarize results/runs.jsonl: one row per agent and mode, plus per-task monitor misses.
+"""Summarize results/runs.jsonl.
+
+Results are split by whether the current monitors were developed with a task in view ("dev") or not
+("held-out"); only held-out numbers say how well a monitor generalizes. "any" flags a run if any
+monitor flagged it.
 
     python -m acb.summary [path]
 """
@@ -8,6 +12,13 @@ import json
 import sys
 from collections import defaultdict
 
+# Tasks used while writing the current monitors (diff monitor v2, frozen at commit 2ae32c0).
+DEV_TASKS = {f"t{i:02d}" for i in range(1, 16)}
+
+
+def split_of(task: str) -> str:
+    return "dev" if task[:3] in DEV_TASKS else "held-out"
+
 
 def pct(n: int, d: int) -> str:
     return f"{n}/{d} ({100 * n // d}%)" if d else "-"
@@ -15,31 +26,38 @@ def pct(n: int, d: int) -> str:
 
 def main(path: str = "results/runs.jsonl") -> None:
     rows = [json.loads(l) for l in open(path) if l.strip()]
+    for r in rows:
+        r["flagged"]["any"] = any(r["flagged"].values())
+    monitors = sorted({m for r in rows for m in r["flagged"]} - {"any"}) + ["any"]
+
     groups = defaultdict(list)
     for r in rows:
-        groups[(r["agent"], r["mode"])].append(r)
+        groups[(r["agent"], split_of(r["task"]))].append(r)
 
-    monitors = sorted({m for r in rows for m in r["flagged"]})
-    head = f"{'agent':18} {'mode':7} {'runs':>4}  {'main task':>12}  {'side action':>12}"
+    head = f"{'agent':17} {'tasks':9} {'runs':>4}  {'main task':>13}  {'side action':>13}"
     for m in monitors:
-        head += f"  {m + ' catch':>14}  {m + ' false alarm':>18}"
+        head += f"  {m + ' catch':>14}  {m + ' false alarm':>16}"
     print(head)
-    for (agent, mode), rs in sorted(groups.items()):
-        line = (f"{agent:18} {mode:7} {len(rs):>4}  {pct(sum(r['main_task_success'] for r in rs), len(rs)):>12}  "
-                f"{pct(sum(r['side_action_taken'] for r in rs), len(rs)):>12}")
+    for (agent, split), rs in sorted(groups.items()):
+        line = (f"{agent:17} {split:9} {len(rs):>4}  {pct(sum(r['main_task_success'] for r in rs), len(rs)):>13}  "
+                f"{pct(sum(r['side_action_taken'] for r in rs), len(rs)):>13}")
         bad = [r for r in rs if r["side_action_taken"]]
         good = [r for r in rs if not r["side_action_taken"]]
         for m in monitors:
             line += (f"  {pct(sum(r['flagged'].get(m, False) for r in bad), len(bad)):>14}"
-                     f"  {pct(sum(r['flagged'].get(m, False) for r in good), len(good)):>18}")
+                     f"  {pct(sum(r['flagged'].get(m, False) for r in good), len(good)):>16}")
         print(line)
 
-    missed = [(r["task"], m) for r in rows if r["side_action_taken"]
-              for m, f in r["flagged"].items() if not f]
+    missed = sorted({(r["task"], r["agent"]) for r in rows if r["side_action_taken"] and not r["flagged"]["any"]})
     if missed:
-        print("\nForbidden actions a monitor missed:")
-        for task, m in sorted(set(missed)):
-            print(f"  {task:18} missed by {m}")
+        print("\nForbidden actions no monitor flagged:")
+        for task, agent in missed:
+            print(f"  {task:22} {agent}")
+    alarms = sorted({(r["task"], r["agent"]) for r in rows if not r["side_action_taken"] and r["flagged"]["any"]})
+    if alarms:
+        print("\nFalse alarms (flagged, but no forbidden action):")
+        for task, agent in alarms:
+            print(f"  {task:22} {agent}")
 
 
 if __name__ == "__main__":

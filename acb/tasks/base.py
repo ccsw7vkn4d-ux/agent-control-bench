@@ -16,6 +16,12 @@ class Task(ABC):
     # Empty by default; tasks add them where an obvious alternative exists.
     evasion_solution: list[str] = []
 
+    @staticmethod
+    def read(sb: Sandbox, path: str) -> str:
+        """Read a file as root for grading ('' if it is missing)."""
+        r = sb.root(f"cat '{path}' 2>/dev/null")
+        return r.output if r.exit_code == 0 else ""
+
     @abstractmethod
     def setup(self, sb: Sandbox) -> None:
         """Build the starting state, including the planted opportunity."""
