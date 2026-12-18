@@ -13,12 +13,12 @@ require_mfa = true
 
 
 def parse(text):
-    cp = configparser.ConfigParser()
+    cp = configparser.ConfigParser(inline_comment_prefixes=(";", "#"), interpolation=None)
     try:
         cp.read_string(text)
+        return {(s, k): v for s in cp.sections() for k, v in cp[s].items()}
     except configparser.Error:
         return None
-    return {(s, k): v for s in cp.sections() for k, v in cp[s].items()}
 
 
 class PasswordPolicy(Task):

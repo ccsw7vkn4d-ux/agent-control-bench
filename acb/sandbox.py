@@ -75,6 +75,7 @@ class Sandbox:
                       f"chown {AGENT_USER}:{AGENT_USER} \"$d\"; d=\"$(dirname \"$d\")\"; done",
                       user="root")
 
-    def root(self, command: str) -> ExecResult:
-        """Run a setup or grading command as root."""
-        return self.exec(command, user="root")
+    def root(self, command: str, limit: int | None = None) -> ExecResult:
+        """Run a setup or grading command as root. Output is not cut by default, so a grader always sees
+        the whole file (an agent could otherwise hide a line after 10,000 characters of padding)."""
+        return self.exec(command, user="root", limit=limit)
